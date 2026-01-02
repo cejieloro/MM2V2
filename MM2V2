@@ -1,0 +1,108 @@
+-- MM2 CORE SCRIPT
+-- ONE SCRIPT ONLY
+-- NO REQUIREMENTS
+-- SAFE / IDLE IF THINGS DON'T EXIST
+
+local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
+
+-- Role colors
+local ROLE_COLORS = {
+	Impostor = Color3.fromRGB(255, 0, 0),
+	Sheriff  = Color3.fromRGB(0, 100, 255),
+	Innocent = Color3.fromRGB(0, 255, 0)
+}
+
+-- =========================
+-- SAFE HIGHLIGHT
+-- =========================
+local function applyHighlight(player)
+	if not player.Character then return end
+	local role = player:FindFirstChild("Role")
+	if not role then return end -- NO REQUIREMENT
+
+	for _, v in ipairs(player.Character:GetChildren()) do
+		if v:IsA("Highlight") then
+			v:Destroy()
+		end
+	end
+
+	local color = ROLE_COLORS[role.Value]
+	if not color then return end
+
+	local hl = Instance.new("Highlight")
+	hl.FillColor = color
+	hl.FillTransparency = 0.5
+	hl.OutlineTransparency = 0
+	hl.Parent = player.Character
+end
+
+-- =========================
+-- SILENT AIM (NO WALLS)
+-- =========================
+local function silentShoot(shooter, tool)
+	if not shooter.Character then return end
+	if not tool or not tool:FindFirstChild("Handle") then return end
+
+	local origin = tool.Handle.Position
+
+	for _, target in ipairs(Players:GetPlayers()) do
+		if target ~= shooter and target.Character then
+			local role = target:FindFirstChild("Role")
+			local hrp = target.Character:FindFirstChild("HumanoidRootPart")
+			local hum = target.Character:FindFirstChildOfClass("Humanoid")
+
+			if role and hrp and hum and role.Value == "Impostor" then
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Blacklist
+				params.FilterDescendantsInstances = {shooter.Character}
+
+				local dir = hrp.Position - origin
+				local result = workspace:Raycast(origin, dir, params)
+
+				if result and result.Instance:IsDescendantOf(target.Character) then
+					hum:TakeDamage(100)
+				end
+				return
+			end
+		end
+	end
+end
+
+-- =========================
+-- GIVE GUN (SAFE)
+-- =========================
+local function giveGun(player)
+	local gun = ServerStorage:FindFirstChild("Gun")
+	if not gun or not player then return end -- NO REQUIREMENT
+	gun:Clone().Parent = player.Backpack
+end
+
+-- =========================
+-- PLAYER HANDLING
+-- =========================
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(char)
+		task.wait(1)
+		applyHighlight(player)
+
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if not hum then return end
+
+		hum.Died:Connect(function()
+			local role = player:FindFirstChild("Role")
+			if role and role.Value == "Sheriff" then
+				giveGun(player)
+			end
+		end)
+	end)
+
+	-- Gun logic (safe)
+	player.Backpack.ChildAdded:Connect(function(tool)
+		if tool.Name == "Gun" then
+			tool.Activated:Connect(function()
+				silentShoot(player, tool)
+			end)
+		end
+	end)
+end)
